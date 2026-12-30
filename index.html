@@ -1,0 +1,72 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#030a18"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png">
+<title>Ansar OS</title><style>
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;background:#030a18;color:#e8eef7;font:16px/1.5 system-ui,sans-serif;padding:env(safe-area-inset-top) 0 90px}
+main{max-width:34rem;margin:auto;padding:16px}h1{margin:0 0 12px}h2{font-size:1.05rem;margin:0 0 8px}
+section{background:#0a1326;border:1px solid #1b2a44;border-radius:18px;padding:16px;margin-bottom:14px}
+p{margin:4px 0;color:#8fa0ba}.big{font-size:2.6rem;font-weight:700;color:#34d399}
+input,textarea,button{font:inherit;color:#e8eef7;background:#141f35;border:1px solid #27385a;border-radius:10px;padding:10px}
+input,textarea{width:100%;margin:4px 0}button{cursor:pointer}.on{background:#065f46;border-color:#34d399}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0;border-top:1px solid #1b2a44}.row span{flex:1;min-width:9rem;overflow-wrap:anywhere}
+progress{width:100%;accent-color:#34d399}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#050d1f;border-top:1px solid #1b2a44;padding:8px 4px calc(8px + env(safe-area-inset-bottom))}
+nav button{flex:1;border:0;background:none;font-size:.8rem;padding:10px 0}nav .on{background:#063528;color:#34d399}
+</style></head><body><main id="app"></main><nav id="nav"></nav><script>
+const KEY='ansar-os',GAPS=[1,3,5],PR=['Fajr','Dhuhr','Asr','Maghrib','Isha'];
+const $=i=>document.getElementById(i);
+const iso=(n=0)=>{const d=new Date();d.setDate(d.getDate()+n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let S={exam:'',tasks:[],topics:[],days:{}},tab='Home',shown=iso(),note='';
+try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.tasks)S=d}catch(e){}
+const day=k=>S.days[k||iso()]??={salah:[0,0,0,0,0],pages:'',plan:'',good:'',bad:'',next:''};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){alert('Could not save. Make a backup.')}};
+const todays=()=>S.tasks.filter(t=>t.date===iso()||(t.date<iso()&&!t.done));
+const due=()=>S.topics.filter(t=>t.due<=iso());
+const sec=(h,b)=>`<section><h2>${h}</h2>${b}</section>`;
+const btn=(a,i,l,on)=>`<button data-a="${a}" data-i="${i}" class="${on?'on':''}">${l}</button>`;
+const field=(k,l)=>`<label>${l}<textarea data-d="${k}" rows="2">${esc(day()[k])}</textarea></label>`;
+const taskRow=t=>`<div class="row"><span>${t.done?'✅ ':''}${esc(t.name)}${t.date<iso()&&!t.done?' (carried over)':''}</span>${btn('done',t.id,t.done?'Undo':'Done')}${t.done&&!t.sent?btn('send',t.id,'Add to review',1):''}${t.sent?'<small>In review</small>':''}${btn('del',t.id,'✕')}</div>`;
+const add=(id,l)=>`<input id="${id}" placeholder="e.g. Anthropology unit 3" aria-label="${l}">${btn('add',id,l,1)}`;
+const views={
+Home(){const n=S.exam?Math.round((new Date(S.exam)-new Date(iso()))/864e5):null,t=todays(),dn=t.filter(x=>x.done).length,p=day().salah.filter(Boolean).length;
+return `<p>As-salamu alaykum</p><h1>Ansar ✦</h1><p>${new Date().toDateString()}</p>`+
+sec('Exam countdown',`<div class="big">${n===null?'--':Math.max(n,0)}</div><p>days left</p><input type="date" id="exam" value="${esc(S.exam)}" aria-label="Exam date">`)+
+sec('Today',`<p>Tasks ${dn}/${t.length}</p><progress max="${t.length||1}" value="${dn}"></progress><p>Salah ${p}/5</p><progress max="5" value="${p}"></progress><p>Reviews waiting: ${due().length}</p>`)+
+sec('Daily reminder','<p dir="rtl" lang="ar">إِنَّ مَعَ الْعُسْرِ يُسْرًا</p><p>“Indeed, with hardship will be ease.” (94:6)</p>')},
+Study(){const tm=S.tasks.filter(t=>t.date===iso(1));return '<h1>Study</h1>'+
+sec('Today’s tasks',todays().map(taskRow).join('')||'<p>No tasks yet.</p>')+add0()+
+sec('Plan tomorrow',add('tm','Add for tomorrow')+tm.map(t=>`<div class="row"><span>${esc(t.name)}</span>${btn('del',t.id,'✕')}</div>`).join(''))+
+sec('End of day',field('good','What went well?')+field('bad','What distracted me?')+field('next','What will I improve?'))},
+Review(){return '<h1>Review</h1><p>Recall it with the book closed, then answer.</p>'+
+sec('Due today',due().map(t=>`<div class="row"><span>${esc(t.name)}</span>${btn('yes',t.id,'Remembered',1)}${btn('no',t.id,'Forgot')}</div>`).join('')||'<p>Nothing due.</p>')+
+sec('Coming later',S.topics.filter(t=>t.due>iso()).sort((a,b)=>a.due.localeCompare(b.due)).map(t=>`<div class="row"><span>${esc(t.name)}<br><small>${t.due}</small></span>${btn('drop',t.id,'✕')}</div>`).join('')||'<p>Finish a task and add it to review.</p>')},
+Deen(){const d=day();return '<h1>Salah and Quran</h1>'+
+sec('Salah',PR.map((n,i)=>`<div class="row"><span>${n}</span>${btn('pray',i,['Not yet','Prayed','Jama’ah'][d.salah[i]],d.salah[i])}</div>`).join(''))+
+sec('Quran',`<label>Pages read today<input type="number" min="0" data-d="pages" value="${esc(d.pages)}"></label>`+field('plan','Tomorrow’s reading plan'))},
+Journal(){return '<h1>Journal</h1>'+Object.keys(S.days).sort().reverse().slice(0,30).map(k=>{const d=S.days[k],t=S.tasks.filter(x=>x.date===k&&x.done).length;
+return sec(k,`<p>Tasks done: ${t}. Salah: ${d.salah.filter(Boolean).length}/5. Quran pages: ${esc(d.pages||0)}</p>${['good','bad','next'].map(f=>d[f]?`<p>${esc(d[f])}</p>`:'').join('')}`)}).join('')+
+sec('Backup',`<textarea id="bk" rows="3">${esc(JSON.stringify(S))}</textarea>${btn('restore','','Restore from this text')}`)}};
+function add0(){return sec('Add a task for today',add('td','Add for today'))}
+function draw(){day();$('app').innerHTML=(note?`<p role="status">${note}</p>`:'')+views[tab]();note='';
+$('nav').innerHTML=['Home','Study','Review','Deen','Journal'].map(n=>btn('tab',n,n,n===tab)).join('')}
+document.onclick=e=>{const b=e.target.closest('[data-a]');if(!b)return;const {a,i}=b.dataset,t=S.tasks.find(x=>x.id==i),r=S.topics.find(x=>x.id==i);
+if(a==='tab'){tab=i;scrollTo(0,0)}
+if(a==='add'){const v=$(i).value.trim();if(!v)return;S.tasks.push({id:Date.now(),name:v,date:iso(i==='tm'?1:0),done:false})}
+if(a==='done'){t.done=!t.done;if(t.done)t.date=iso()}
+if(a==='send'){t.sent=true;S.topics.push({id:t.id,name:t.name,step:0,due:iso(1)});note='First review is tomorrow.'}
+if((a==='del'||a==='drop')&&!confirm('Remove this?'))return;
+if(a==='del')S.tasks=S.tasks.filter(x=>x!==t);
+if(a==='drop')S.topics=S.topics.filter(x=>x!==r);
+if(a==='yes'){r.step=(r.step+1)%3;r.due=iso(GAPS[r.step])}
+if(a==='no'){r.step=0;r.due=iso(1)}
+if(a==='pray')day().salah[i]=(day().salah[i]+1)%3;
+if(a==='restore'){try{const d=JSON.parse($('bk').value);if(!d.tasks||!d.topics||!d.days)throw 0;S=d;note='Restored.'}catch(x){alert('That backup text is not valid.');return}}
+save();draw()};
+document.oninput=e=>{const k=e.target.dataset.d;if(k){day()[k]=e.target.value;save()}};
+document.onchange=e=>{if(e.target.id==='exam'){S.exam=e.target.value;save();draw()}};
+document.onvisibilitychange=()=>{if(!document.hidden&&shown!==iso()){shown=iso();draw()}};
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+draw();
+</script></body></html>
